@@ -1,34 +1,28 @@
-# Dental Exam Bot — Database foundation (Step 1)
+# ربات امتحانات پایان‌ترم دندانپزشکی
 
-This is the first implementation step for the dentistry end-of-term Telegram bot.
-It keeps the existing `python-telegram-bot` approach and adds a PostgreSQL schema.
+نسخه پایه ربات تلگرام با Python، `python-telegram-bot` و PostgreSQL.
 
-## Files
+## امکانات
+- منوی اصلی با سه بخش امتحانات، فیلم‌ها و سریال‌ها.
+- نمایش یکجای برنامه امتحانات و سپس انتخاب درس.
+- برای هر درس: جزوه، خلاصه و اطلاعات کامل امتحان.
+- ثبت و به‌روزرسانی تاریخ، ساعت اختیاری، محل و توضیحات امتحان از پنل مدیر.
+- افزودن درس، فایل جزوه/خلاصه، فیلم و سریال از پنل مدیر.
+- محدودسازی پنل مدیریت با شناسه‌های عددی تلگرام در `ADMIN_IDS`.
+- فایل‌ها با Telegram `file_id` نگهداری می‌شوند؛ فایل PDF در GitHub یا دیتابیس ذخیره نمی‌شود.
 
-- `schema.sql`: creates the four core tables (`courses`, `exam_info`, `resources`, `media`).
-- `database.py`: creates an asyncpg connection pool and applies the schema on startup.
-- `config.py`: reads the Telegram token, database URL, and admin Telegram IDs from environment variables.
-- `bot_legacy.py`: a copy of the original bot for reference; it is not yet connected to the new database.
+## راه‌اندازی در Railway
+1. یک سرویس PostgreSQL به همین Railway Project اضافه کن.
+2. در سرویس ربات، متغیرهای `TOKEN` و `ADMIN_IDS` را تنظیم کن.
+3. متغیر `DATABASE_URL` را به آدرس اتصال داخلی PostgreSQL وصل کن (Railway variable reference).
+4. فایل `railway.json` دستور اجرا را روی `python bot.py` تنظیم می‌کند.
 
-## Environment variables
+## تاریخ امتحان
+در پنل مدیریت، تاریخ را فعلاً با قالب میلادی `YYYY-MM-DD` وارد کن؛ برای نمونه `2027-01-20`. اگر تاریخ یا ساعت معلوم نیست `-` بفرست. ساعت با قالب `HH:MM` وارد می‌شود.
 
-Set these in Railway Variables (or in a local `.env` file):
+## مدیریت
+- `/start`: نمایش منو
+- `/courses`: نمایش شناسه درس‌ها برای مدیر
+- پنل مدیریت: افزودن درس، ثبت/ویرایش امتحان، افزودن جزوه و خلاصه، افزودن فیلم و سریال
 
-- `TOKEN`: Telegram bot token.
-- `DATABASE_URL`: PostgreSQL connection URL supplied by Railway.
-- `ADMIN_IDS`: comma-separated numeric Telegram user IDs allowed to use the admin panel.
-
-For local development, install dependencies and load `.env` with `python-dotenv` from the eventual bot entry point.
-
-## Data model
-
-- One row in `courses` per course.
-- At most one main exam record per course in `exam_info`. `exam_date` is nullable until announced; `exam_time` is optional and cannot be set without a date.
-- `resources.kind` is either `notes` or `summary`; files are referenced by Telegram `file_id`, not stored in PostgreSQL or the Git repository.
-- `media.kind` is either `movie` or `series`.
-
-The student-facing overall exam schedule and each course's detailed exam page will both read from `courses` + `exam_info`, so an admin edit is reflected in both places automatically.
-
-## Current status
-
-This is the database foundation only. The bot has not yet been wired to PostgreSQL, and the admin conversation flow is the next implementation step. No real course dates or sample exam data are inserted.
+این نسخه MVP است. پیش از استفاده واقعی باید اتصال دیتابیس و دسترسی مدیر با مقادیر واقعی Railway آزمایش شود. هنوز قابلیت حذف/غیرفعال‌سازی محتوا و ویرایش عنوان فایل‌ها/رسانه‌ها در پنل اضافه نشده است.
