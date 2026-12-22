@@ -55,7 +55,13 @@ async def callback_handler(u,c):
         label='فیلم' if x['kind']=='movie' else 'سریال'; t=f"🎞 {x['title']}\nنوع: {label}"
         if x['release_year']: t+=f"\nسال: {x['release_year']}"
         if x['genre']: t+=f"\nژانر: {x['genre']}"
-        t+='\n\n'+x['description']; await q.edit_message_text(t,reply_markup=back_keyboard('movies' if x['kind']=='movie' else 'series'))
+        t+='\n\n'+x['description']
+        if x.get('poster_file_id'):
+          await q.message.delete()
+          await c.bot.send_photo(chat_id=q.message.chat_id,photo=x['poster_file_id'])
+          await c.bot.send_message(chat_id=q.message.chat_id,text=t,reply_markup=back_keyboard('movies' if x['kind']=='movie' else 'series'))
+        else:
+          await q.edit_message_text(t,reply_markup=back_keyboard('movies' if x['kind']=='movie' else 'series'))
       elif d=='admin':
         if not is_admin(uid): await q.edit_message_text('⛔️ دسترسی مجاز نیست.'); return
         clear(c); await q.edit_message_text('⚙️ پنل مدیریت',reply_markup=admin_menu())
@@ -95,9 +101,15 @@ async def callback_handler(u,c):
         if not rid: await q.edit_message_text('درخواست منقضی شده؛ دوباره وارد مدیریت فایل‌ها شو.',reply_markup=back_keyboard('admin')); return
         setstate(c,'resource_new_title' if action=='title' else 'resource_new_file',resource_id=rid); await q.edit_message_text('عنوان جدید را بفرست.' if action=='title' else 'فایل PDF جایگزین را بفرست.',reply_markup=back_keyboard('admin'))
       elif d.startswith('editmedia:'):
-        mid=int(d.split(':')[1]); setstate(c,'media_edit_choice',media_id=mid); await q.edit_message_text('کدام بخش ویرایش شود؟',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('عنوان',callback_data='mediafield:title')],[InlineKeyboardButton('سال',callback_data='mediafield:year')],[InlineKeyboardButton('ژانر',callback_data='mediafield:genre')],[InlineKeyboardButton('توضیحات',callback_data='mediafield:description')],[InlineKeyboardButton('حذف این مورد',callback_data=f'confirmdel:media:{mid}')],[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
+        mid=int(d.split(':')[1]); setstate(c,'media_edit_choice',media_id=mid); await q.edit_message_text('کدام بخش ویرایش شود؟',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('عنوان',callback_data='mediafield:title')],[InlineKeyboardButton('سال',callback_data='mediafield:year')],[InlineKeyboardButton('ژانر',callback_data='mediafield:genre')],[InlineKeyboardButton('توضیحات',callback_data='mediafield:description')],[InlineKeyboardButton('تغییر پوستر',callback_data='mediafield:poster')],[InlineKeyboardButton('حذف پوستر',callback_data='mediafield:poster_remove')],[InlineKeyboardButton('حذف این مورد',callback_data=f'confirmdel:media:{mid}')],[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
       elif d.startswith('mediafield:'):
-        field=d.split(':')[1]; mid=c.user_data.get(DATA,{}).get('media_id'); setstate(c,'media_edit_value',media_id=mid,field=field); await q.edit_message_text('مقدار جدید را بفرست (برای خالی‌کردن مقدار اختیاری، - بفرست):',reply_markup=back_keyboard('admin'))
+        field=d.split(':')[1]; mid=c.user_data.get(DATA,{}).get('media_id')
+        if field=='poster_remove':
+          await repo.update_media(pool,mid,'poster',None); clear(c); await q.edit_message_text('✅ پوستر حذف شد.',reply_markup=admin_menu())
+        elif field=='poster':
+          setstate(c,'media_edit_poster',media_id=mid); await q.edit_message_text('عکس پوستر جدید را بفرست؛ برای حذف پوستر - بفرست.',reply_markup=back_keyboard('admin'))
+        else:
+          setstate(c,'media_edit_value',media_id=mid,field=field); await q.edit_message_text('مقدار جدید را بفرست (برای خالی‌کردن مقدار اختیاری، - بفرست):',reply_markup=back_keyboard('admin'))
       elif d.startswith('confirmdel:'):
         if not is_admin(uid): return
         _,kind,sid=d.split(':'); ident=int(sid)
@@ -164,7 +176,17 @@ async def admin_message_handler(u,c):
     elif state=='media_genre': data['genre']=None if txt=='-' else txt; c.user_data[STATE]='media_description'; await m.reply_text('یک توضیح کوتاه بفرست.')
     elif state=='media_description':
       if not txt: await m.reply_text('توضیح خالیه.'); return
-      await repo.add_media(pool,data['kind'],data['title'],data['year'],data['genre'],txt); await done('✅ معرفی ثبت شد.')
+      data['description']=txt; c.user_data[STATE]='media_poster'; await m.reply_text('حالا پوستر را به‌صورت عکس بفرست. اگر پوستر نداری، - بفرست.')
+    elif state=='media_poster':
+      if m.photo: poster=m.photo[-1].file_id
+      elif txt=='-': poster=None
+      else: await m.reply_text('لطفاً پوستر را به‌صورت عکس بفرست یا برای رد کردن - بفرست.'); return
+      await repo.add_media(pool,data['kind'],data['title'],data['year'],data['genre'],data['description'],poster); await done('✅ معرفی همراه با پوستر ثبت شد.' if poster else '✅ معرفی بدون پوستر ثبت شد.')
+    elif state=='media_edit_poster':
+      if m.photo: poster=m.photo[-1].file_id
+      elif txt=='-': poster=None
+      else: await m.reply_text('لطفاً عکس پوستر را بفرست یا برای حذف - بفرست.'); return
+      await repo.update_media(pool,data['media_id'],'poster',poster); await done('✅ پوستر به‌روزرسانی شد.' if poster else '✅ پوستر حذف شد.')
     elif state=='media_edit_value':
       field=data['field']; value=None if txt=='-' else txt
       if field=='year' and value is not None:

@@ -29,13 +29,13 @@ async def update_resource(pool,rid,title=None,fid=None,unique=None):
 async def delete_resource(pool,rid):
     async with pool.acquire() as c: return await c.execute("UPDATE resources SET is_active=FALSE WHERE id=$1",rid)
 async def get_media(pool,kind):
-    async with pool.acquire() as c: return await c.fetch("SELECT id,title FROM media WHERE kind=$1 AND is_active=TRUE ORDER BY title",kind)
+    async with pool.acquire() as c: return await c.fetch("SELECT id,title,kind FROM media WHERE kind=$1 AND is_active=TRUE ORDER BY title",kind)
 async def get_media_item(pool,mid):
-    async with pool.acquire() as c: return await c.fetchrow("SELECT id,kind,title,release_year,genre,description FROM media WHERE id=$1 AND is_active=TRUE",mid)
-async def add_media(pool,kind,title,year,genre,desc):
-    async with pool.acquire() as c: await c.execute("INSERT INTO media(kind,title,release_year,genre,description) VALUES($1,$2,$3,$4,$5)",kind,title,year,genre,desc)
+    async with pool.acquire() as c: return await c.fetchrow("SELECT id,kind,title,release_year,genre,description,poster_file_id FROM media WHERE id=$1 AND is_active=TRUE",mid)
+async def add_media(pool,kind,title,year,genre,desc,poster_file_id=None):
+    async with pool.acquire() as c: await c.execute("INSERT INTO media(kind,title,release_year,genre,description,poster_file_id) VALUES($1,$2,$3,$4,$5,$6)",kind,title,year,genre,desc,poster_file_id)
 async def update_media(pool,mid,field,value):
-    cols={'title':'title','year':'release_year','genre':'genre','description':'description'}
+    cols={'title':'title','year':'release_year','genre':'genre','description':'description','poster':'poster_file_id'}
     if field not in cols: raise ValueError('invalid field')
     async with pool.acquire() as c: await c.execute(f"UPDATE media SET {cols[field]}=$2,updated_at=NOW() WHERE id=$1",mid,value)
 async def delete_media(pool,mid):

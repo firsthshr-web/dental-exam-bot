@@ -39,10 +39,13 @@ CREATE TABLE IF NOT EXISTS media (
     release_year SMALLINT CHECK (release_year IS NULL OR release_year BETWEEN 1888 AND 2200),
     genre TEXT,
     description TEXT NOT NULL,
+    poster_file_id TEXT,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+-- Safe migration for databases created before poster support.
+ALTER TABLE media ADD COLUMN IF NOT EXISTS poster_file_id TEXT;
 CREATE INDEX IF NOT EXISTS idx_media_kind_active_title ON media(kind, is_active, title);
 
 CREATE OR REPLACE FUNCTION set_updated_at() RETURNS TRIGGER AS $$
