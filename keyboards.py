@@ -11,7 +11,7 @@ def course_content_keyboard(cid):
 def back_keyboard(target='home'):
     return InlineKeyboardMarkup([[InlineKeyboardButton('⬅️ بازگشت',callback_data=target)],[InlineKeyboardButton('🏠 منوی اصلی',callback_data='home')]])
 def admin_menu():
-    rows=[[('➕ افزودن درس','admin:course'),('✏️ ویرایش درس','manage:courses')],[('🗑 حذف درس','delete:courses')],[('📅 ثبت / ویرایش امتحان','admin:exam'),('🗑 حذف اطلاعات امتحان','delete:exam_course')],[('📄 افزودن جزوه','admin:notes'),('📝 افزودن خلاصه','admin:summary')],[('🛠 مدیریت فایل‌ها','manage:resources')],[('🎬 افزودن فیلم','admin:movie'),('📺 افزودن سریال','admin:series')],[('🛠 مدیریت فیلم و سریال','manage:media')],[('🏠 منوی اصلی','home')]]
+    rows=[[('➕ افزودن درس','admin:course'),('✏️ ویرایش درس','manage:courses')],[('🗑 حذف درس','delete:courses')],[('📅 ثبت / ویرایش امتحان','admin:exam'),('🗑 حذف اطلاعات امتحان','delete:exam_course')],[('📚 افزودن منبع اصلی','admin:notes'),('📝 افزودن خلاصه','admin:summary')],[('🛠 مدیریت فایل‌ها','manage:resources')],[('🎬 افزودن فیلم','admin:movie'),('📺 افزودن سریال','admin:series')],[('🛠 مدیریت فیلم و سریال','manage:media')],[('🏠 منوی اصلی','home')]]
     return InlineKeyboardMarkup([[InlineKeyboardButton(t,callback_data=d) for t,d in row] for row in rows])
 def choose(items,prefix):
     return InlineKeyboardMarkup([[InlineKeyboardButton(f"{x['id']} — {x['title']}",callback_data=f'{prefix}:{x["id"]}')] for x in items]+[[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]])

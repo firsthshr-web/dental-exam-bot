@@ -17,10 +17,20 @@ CREATE TABLE IF NOT EXISTS exam_info (
     CONSTRAINT exam_time_requires_date CHECK (exam_time IS NULL OR exam_date IS NOT NULL)
 );
 
+CREATE TABLE IF NOT EXISTS professors (
+    id BIGSERIAL PRIMARY KEY,
+    course_id BIGINT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(course_id, name)
+);
+
 CREATE TABLE IF NOT EXISTS resources (
     id BIGSERIAL PRIMARY KEY,
     course_id BIGINT NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
     kind TEXT NOT NULL CHECK (kind IN ('notes', 'summary')),
+    professor_id BIGINT REFERENCES professors(id) ON DELETE SET NULL,
     title TEXT NOT NULL,
     telegram_file_id TEXT NOT NULL,
     telegram_file_unique_id TEXT,
@@ -29,8 +39,11 @@ CREATE TABLE IF NOT EXISTS resources (
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+ALTER TABLE resources ADD COLUMN IF NOT EXISTS professor_id BIGINT REFERENCES professors(id) ON DELETE SET NULL;
 CREATE INDEX IF NOT EXISTS idx_resources_course_kind_active
     ON resources(course_id, kind, is_active);
+CREATE INDEX IF NOT EXISTS idx_resources_professor_kind_active
+    ON resources(professor_id, kind, is_active);
 
 CREATE TABLE IF NOT EXISTS media (
     id BIGSERIAL PRIMARY KEY,

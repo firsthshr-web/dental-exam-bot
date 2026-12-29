@@ -75,11 +75,26 @@ async def callback_handler(u,c):
       elif d.startswith('course:'):
         cid=int(d.split(':')[1]); await q.edit_message_text('برای این درس کدوم بخش رو می‌خوای؟',reply_markup=course_content_keyboard(cid))
       elif d.startswith('resource:'):
-        _,kind,cs=d.split(':'); cid=int(cs); items=await repo.get_resources(pool,cid,kind)
+        _,kind,cs=d.split(':'); cid=int(cs)
+        professors=await repo.get_professors_for_resources(pool,cid,kind)
+        has_general=await repo.has_general_resources(pool,cid,kind)
+        if professors:
+          rows=[[InlineKeyboardButton(p['name'],callback_data=f"resourceprof:{kind}:{cid}:{p['id']}")] for p in professors]
+          if has_general: rows.append([InlineKeyboardButton('📁 منابع عمومی درس',callback_data=f'resourceprof:{kind}:{cid}:0')])
+          rows.append([InlineKeyboardButton('⬅️ بازگشت',callback_data=f'course:{cid}')])
+          await q.edit_message_text('منابع کدوم استاد رو می‌خوای؟ هر بار می‌تونی یکی رو انتخاب کنی و بعداً برای استادهای دیگه هم برگردی.',reply_markup=InlineKeyboardMarkup(rows)); return
+        items=await repo.get_resources(pool,cid,kind,None)
         if not items:
             empty_text = '📦 هنوز منبع اصلی به دستمون نرسیده؛ به‌محض رسیدن اینجا می‌ذاریمش! 😄' if kind == 'notes' else '📝 هنوز خلاصه‌ای آماده نشده؛ به‌محض آماده‌شدن همین‌جا می‌بینیش! ✨'
             await q.edit_message_text(empty_text,reply_markup=back_keyboard(f'course:{cid}')); return
-        await q.edit_message_text('فایل‌های این بخش در پیام‌های بعدی ارسال می‌شن.',reply_markup=back_keyboard(f'course:{cid}'))
+        await q.edit_message_text('فایل‌های این بخش در پیام‌های بعدی ارسال می‌شن.',reply_markup=back_keyboard(f'resource:{kind}:{cid}'))
+        for x in items: await c.bot.send_document(q.message.chat_id,document=x['telegram_file_id'],caption=x['title'])
+      elif d.startswith('resourceprof:'):
+        _,kind,cs,ps=d.split(':'); cid=int(cs); professor_id=int(ps)
+        items=await repo.get_resources(pool,cid,kind,None if professor_id==0 else professor_id)
+        if not items:
+          await q.edit_message_text('هنوز فایلی برای این استاد در این بخش ثبت نشده.',reply_markup=back_keyboard(f'resource:{kind}:{cid}')); return
+        await q.edit_message_text('فایل‌های استاد انتخاب‌شده:',reply_markup=back_keyboard(f'resource:{kind}:{cid}'))
         for x in items: await c.bot.send_document(q.message.chat_id,document=x['telegram_file_id'],caption=x['title'])
       elif d.startswith('exam:'):
         cid=int(d.split(':')[1]); x=await repo.get_exam_info(pool,cid)
@@ -128,10 +143,11 @@ async def callback_handler(u,c):
         if not items: await q.edit_message_text('موردی برای مدیریت وجود ندارد.',reply_markup=back_keyboard('admin')); return
         await q.edit_message_text('مورد موردنظر را انتخاب کن:',reply_markup=choose(items,('editcourse' if mode=='manage' else 'deletecourse') if kind=='courses' else 'editmedia'))
       elif d.startswith('resourcecourse:'):
+        if not is_admin(uid): return
         cid=int(d.split(':')[1]); c.user_data['manage_cid']=cid
         items=await repo.get_resources(pool,cid,'notes')+await repo.get_resources(pool,cid,'summary')
         if not items: await q.edit_message_text('برای این درس فایلی ثبت نشده.',reply_markup=back_keyboard('admin')); return
-        await q.edit_message_text('فایل را انتخاب کن:',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{x['id']} — {'جزوه' if x['kind']=='notes' else 'خلاصه'}: {x['title']}",callback_data=f"editresource:{x['id']}")] for x in items]+[[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
+        await q.edit_message_text('فایل را انتخاب کن:',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton(f"{x['id']} — {'منبع اصلی' if x['kind']=='notes' else 'خلاصه'} ({x.get('professor_name') or 'عمومی'}): {x['title']}",callback_data=f"editresource:{x['id']}")] for x in items]+[[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
       elif d.startswith('editcourse:'):
         cid=int(d.split(':')[1]); setstate(c,'rename_course',course_id=cid); await q.edit_message_text('نام جدید درس را بفرست:',reply_markup=back_keyboard('admin'))
       elif d.startswith('deletecourse:'):
@@ -139,12 +155,13 @@ async def callback_handler(u,c):
       elif d.startswith('deleteexam:'):
         cid=int(d.split(':')[1]); await q.edit_message_text('اطلاعات امتحان این درس حذف شود؟',reply_markup=confirm('exam',cid))
       elif d.startswith('editresource:'):
-        rid=int(d.split(':')[1]); setstate(c,'resource_edit_choice',resource_id=rid); await q.edit_message_text('چه تغییری می‌خواهی؟',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('ویرایش عنوان',callback_data='resourceedit:title')],[InlineKeyboardButton('جایگزینی فایل',callback_data='resourceedit:file')],[InlineKeyboardButton('حذف فایل',callback_data=f'confirmdel:resource:{rid}')],[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
+        if not is_admin(uid): return
+        rid=int(d.split(':')[1]); resource=await repo.get_resource_details(pool,rid); setstate(c,'resource_edit_choice',resource_id=rid,course_id=resource['course_id'] if resource else None); await q.edit_message_text('چه تغییری می‌خواهی؟',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('ویرایش عنوان',callback_data='resourceedit:title')],[InlineKeyboardButton('تغییر استاد / عمومی',callback_data='resourceedit:professor')],[InlineKeyboardButton('جایگزینی فایل',callback_data='resourceedit:file')],[InlineKeyboardButton('حذف فایل',callback_data=f'confirmdel:resource:{rid}')],[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
       elif d.startswith('resourceedit:'):
         if not is_admin(uid): return
         action=d.split(':')[1]; rid=c.user_data.get(DATA,{}).get('resource_id')
         if not rid: await q.edit_message_text('درخواست منقضی شده؛ دوباره وارد مدیریت فایل‌ها شو.',reply_markup=back_keyboard('admin')); return
-        setstate(c,'resource_new_title' if action=='title' else 'resource_new_file',resource_id=rid); await q.edit_message_text('عنوان جدید را بفرست.' if action=='title' else 'فایل PDF جایگزین را بفرست.',reply_markup=back_keyboard('admin'))
+        setstate(c,{'title':'resource_new_title','file':'resource_new_file','professor':'resource_new_professor'}[action],resource_id=rid); await q.edit_message_text('عنوان جدید را بفرست.' if action=='title' else ('نام استاد جدید را بفرست؛ برای عمومی‌کردن فایل - بفرست.' if action=='professor' else 'فایل PDF جایگزین را بفرست.'),reply_markup=back_keyboard('admin'))
       elif d.startswith('editmedia:'):
         mid=int(d.split(':')[1]); setstate(c,'media_edit_choice',media_id=mid); await q.edit_message_text('کدام بخش ویرایش شود؟',reply_markup=InlineKeyboardMarkup([[InlineKeyboardButton('عنوان',callback_data='mediafield:title')],[InlineKeyboardButton('سال',callback_data='mediafield:year')],[InlineKeyboardButton('ژانر',callback_data='mediafield:genre')],[InlineKeyboardButton('توضیحات',callback_data='mediafield:description')],[InlineKeyboardButton('تغییر پوستر',callback_data='mediafield:poster')],[InlineKeyboardButton('حذف پوستر',callback_data='mediafield:poster_remove')],[InlineKeyboardButton('حذف این مورد',callback_data=f'confirmdel:media:{mid}')],[InlineKeyboardButton('⬅️ پنل مدیریت',callback_data='admin')]]))
       elif d.startswith('mediafield:'):
@@ -187,7 +204,7 @@ async def admin_message_handler(u,c):
       if not any(x['id']==cid for x in await repo.get_courses(pool)): await m.reply_text('این شناسه درس وجود نداره.'); return
       data['course_id']=cid
       if state=='exam_course': c.user_data[STATE]='exam_date'; await m.reply_text('تاریخ امتحان را فارسی بفرست؛ مثلاً ۲۸ دی ماه یا ۲۸/۱۰ (سال به‌صورت خودکار ۱۴۰۵ در نظر گرفته می‌شود). اگر نامشخص است - بفرست.')
-      else: data['kind']='notes' if data['action']=='notes' else 'summary'; c.user_data[STATE]='resource_title'; await m.reply_text('عنوان فایل را بفرست.')
+      else: data['kind']='notes' if data['action']=='notes' else 'summary'; c.user_data[STATE]='resource_professor'; await m.reply_text('نام استاد مربوط به این فایل را بفرست. اگر فایل عمومی و مشترک بین استادهاست، - بفرست.')
     elif state=='exam_date':
       try: data['exam_date']=parse_exam_date(txt)
       except (ValueError, TypeError): await m.reply_text('تاریخ معتبر نیست؛ نمونه: ۲۸ دی ماه، ۲۸/۱۰ یا ۱۴۰۵/۱۰/۲۸.'); return
@@ -199,18 +216,27 @@ async def admin_message_handler(u,c):
       c.user_data[STATE]='exam_location'; await m.reply_text('محل برگزاری یا - را بفرست.')
     elif state=='exam_location': data['location']=None if txt=='-' else txt; c.user_data[STATE]='exam_details'; await m.reply_text('توضیحات تکمیلی یا - را بفرست.')
     elif state=='exam_details': await repo.set_exam_info(pool,data['course_id'],data['exam_date'],data['exam_time'],data['location'],None if txt=='-' else txt); await done('✅ اطلاعات امتحان ثبت/به‌روزرسانی شد.')
+    elif state=='resource_professor':
+      if txt=='-': data['professor_id']=None
+      elif not txt: await m.reply_text('نام استاد خالیه؛ نام استاد یا - رو بفرست.'); return
+      else: data['professor_id']=await repo.get_or_create_professor(pool,data['course_id'],txt)
+      c.user_data[STATE]='resource_title'; await m.reply_text('عنوان فایل را بفرست.')
     elif state=='resource_title':
       if not txt: await m.reply_text('عنوان خالیه.'); return
       data['title']=txt; c.user_data[STATE]='resource_file'; await m.reply_text('حالا فایل PDF را به‌صورت Document بفرست.')
     elif state=='resource_file':
       if not m.document: await m.reply_text('لطفاً فایل را به‌صورت Document بفرست.'); return
-      x=m.document; await repo.add_resource(pool,data['course_id'],data['kind'],data['title'],x.file_id,x.file_unique_id,u.effective_user.id); await done('✅ فایل ثبت شد.')
+      x=m.document; await repo.add_resource(pool,data['course_id'],data['kind'],data['title'],x.file_id,x.file_unique_id,u.effective_user.id,data.get('professor_id')); await done('✅ فایل ثبت شد.')
     elif state=='resource_new_title':
       if not txt: await m.reply_text('عنوان خالیه.'); return
       await repo.update_resource(pool,data['resource_id'],title=txt); await done('✅ عنوان فایل ویرایش شد.')
     elif state=='resource_new_file':
       if not m.document: await m.reply_text('فایل را به‌صورت Document بفرست.'); return
       x=m.document; await repo.update_resource(pool,data['resource_id'],fid=x.file_id,unique=x.file_unique_id); await done('✅ فایل جایگزین شد.')
+    elif state=='resource_new_professor':
+      if not txt: await m.reply_text('نام استاد خالیه؛ نام استاد یا - رو بفرست.'); return
+      professor_id=None if txt=='-' else await repo.get_or_create_professor(pool,data['course_id'],txt)
+      await repo.update_resource(pool,data['resource_id'],professor_id=professor_id,change_professor=True); await done('✅ استاد فایل به‌روزرسانی شد.')
     elif state=='media_title':
       if not txt: await m.reply_text('عنوان خالیه.'); return
       data['title']=txt; data['kind']='movie' if data['action']=='movie' else 'series'; c.user_data[STATE]='media_year'; await m.reply_text('سال انتشار یا - را بفرست.')
