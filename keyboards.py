@@ -7,7 +7,7 @@ def main_menu(is_admin=False):
 def courses_keyboard(courses):
     return InlineKeyboardMarkup([[InlineKeyboardButton(c['title'],callback_data=f"course:{c['id']}")] for c in courses]+[[InlineKeyboardButton('🏠 منوی اصلی',callback_data='home')]])
 def course_content_keyboard(cid):
-    return InlineKeyboardMarkup([[InlineKeyboardButton('جزوه',callback_data=f'resource:notes:{cid}')],[InlineKeyboardButton('خلاصه',callback_data=f'resource:summary:{cid}')],[InlineKeyboardButton('اطلاعات کامل امتحان',callback_data=f'exam:{cid}')],[InlineKeyboardButton('⬅️ بازگشت به دروس',callback_data='exams')]])
+    return InlineKeyboardMarkup([[InlineKeyboardButton('📚 منبع اصلی',callback_data=f'resource:notes:{cid}')],[InlineKeyboardButton('خلاصه',callback_data=f'resource:summary:{cid}')],[InlineKeyboardButton('اطلاعات کامل امتحان',callback_data=f'exam:{cid}')],[InlineKeyboardButton('⬅️ بازگشت به دروس',callback_data='exams')]])
 def back_keyboard(target='home'):
     return InlineKeyboardMarkup([[InlineKeyboardButton('⬅️ بازگشت',callback_data=target)],[InlineKeyboardButton('🏠 منوی اصلی',callback_data='home')]])
 def admin_menu():

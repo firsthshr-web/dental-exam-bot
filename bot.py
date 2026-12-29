@@ -57,7 +57,7 @@ def fmt_time(v): return v.strftime('%H:%M') if v else None
 def clear(ctx): ctx.user_data.pop(STATE,None); ctx.user_data.pop(DATA,None)
 def setstate(ctx,state,**data): ctx.user_data[STATE]=state; ctx.user_data[DATA]=data
 async def start(u,c):
-    clear(c); await u.effective_message.reply_text('🦷 به ربات امتحانات پایان‌ترم دندانپزشکی خوش اومدی!\nاز منوی زیر انتخاب کن:',reply_markup=main_menu(is_admin(u.effective_user.id)))
+    clear(c); await u.effective_message.reply_text('سلام، خوش اومدی! 👋\nچکار از دستم برمیاد برات انجام بدم؟ 😊',reply_markup=main_menu(is_admin(u.effective_user.id)))
 async def show_schedule(q,pool):
     courses=await repo.get_courses(pool)
     if not courses: await q.edit_message_text('هنوز درسی ثبت نشده است.',reply_markup=back_keyboard()); return
@@ -76,7 +76,9 @@ async def callback_handler(u,c):
         cid=int(d.split(':')[1]); await q.edit_message_text('برای این درس کدوم بخش رو می‌خوای؟',reply_markup=course_content_keyboard(cid))
       elif d.startswith('resource:'):
         _,kind,cs=d.split(':'); cid=int(cs); items=await repo.get_resources(pool,cid,kind)
-        if not items: await q.edit_message_text('فعلاً فایلی برای این بخش ثبت نشده.',reply_markup=back_keyboard(f'course:{cid}')); return
+        if not items:
+            empty_text = '📦 هنوز منبع اصلی به دستمون نرسیده؛ به‌محض رسیدن اینجا می‌ذاریمش! 😄' if kind == 'notes' else '📝 هنوز خلاصه‌ای آماده نشده؛ به‌محض آماده‌شدن همین‌جا می‌بینیش! ✨'
+            await q.edit_message_text(empty_text,reply_markup=back_keyboard(f'course:{cid}')); return
         await q.edit_message_text('فایل‌های این بخش در پیام‌های بعدی ارسال می‌شن.',reply_markup=back_keyboard(f'course:{cid}'))
         for x in items: await c.bot.send_document(q.message.chat_id,document=x['telegram_file_id'],caption=x['title'])
       elif d.startswith('exam:'):
@@ -110,7 +112,7 @@ async def callback_handler(u,c):
         clear(c); await q.edit_message_text('⚙️ پنل مدیریت',reply_markup=admin_menu())
       elif d.startswith('admin:'):
         if not is_admin(uid): return
-        action=d.split(':')[1]; prompts={'course':('course_title','نام درس جدید رو بفرست.'),'exam':('exam_course','شناسه درس رو بفرست. برای دیدن شناسه‌ها /courses رو بزن.'),'notes':('resource_course','شناسه درس رو برای افزودن جزوه بفرست.'),'summary':('resource_course','شناسه درس رو برای افزودن خلاصه بفرست.'),'movie':('media_title','عنوان فیلم رو بفرست.'),'series':('media_title','عنوان سریال رو بفرست.')}
+        action=d.split(':')[1]; prompts={'course':('course_title','نام درس جدید رو بفرست.'),'exam':('exam_course','شناسه درس رو بفرست. برای دیدن شناسه‌ها /courses رو بزن.'),'notes':('resource_course','شناسه درس رو برای افزودن منبع اصلی بفرست.'),'summary':('resource_course','شناسه درس رو برای افزودن خلاصه بفرست.'),'movie':('media_title','عنوان فیلم رو بفرست.'),'series':('media_title','عنوان سریال رو بفرست.')}
         if action in prompts: setstate(c,prompts[action][0],action=action); await q.edit_message_text(prompts[action][1],reply_markup=back_keyboard('admin'))
       elif d.startswith('manage:') or d.startswith('delete:'):
         if not is_admin(uid): return
