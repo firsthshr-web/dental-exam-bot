@@ -1,7 +1,7 @@
 async def get_courses(pool):
-    async with pool.acquire() as c: return await c.fetch("SELECT id,title FROM courses WHERE is_active=TRUE ORDER BY title")
+    async with pool.acquire() as c: return await c.fetch("SELECT id,title FROM courses WHERE is_active=TRUE ORDER BY id ASC")
 async def get_schedule(pool):
-    async with pool.acquire() as c: return await c.fetch("SELECT c.id,c.title,e.exam_date,e.exam_time FROM courses c LEFT JOIN exam_info e ON e.course_id=c.id WHERE c.is_active=TRUE ORDER BY e.exam_date NULLS LAST,e.exam_time NULLS LAST,c.title")
+    async with pool.acquire() as c: return await c.fetch("SELECT c.id,c.title,e.exam_date,e.exam_time FROM courses c LEFT JOIN exam_info e ON e.course_id=c.id WHERE c.is_active=TRUE ORDER BY e.exam_date NULLS LAST,e.exam_time NULLS LAST,c.id ASC")
 async def add_course(pool,title):
     async with pool.acquire() as c: return await c.fetchval("INSERT INTO courses(title) VALUES($1) ON CONFLICT(title) DO UPDATE SET is_active=TRUE RETURNING id",title)
 async def rename_course(pool,cid,title):

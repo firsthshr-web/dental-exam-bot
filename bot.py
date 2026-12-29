@@ -1,5 +1,7 @@
 import logging
+import re
 from datetime import date, time
+import jdatetime
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import Application, CommandHandler, CallbackQueryHandler, MessageHandler, ContextTypes, filters
 from config import TOKEN, DATABASE_URL, ADMIN_IDS
@@ -9,7 +11,48 @@ import repository as repo
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 log=logging.getLogger(__name__); STATE='admin_state'; DATA='admin_data'
 def is_admin(uid): return uid in ADMIN_IDS
-def fmt_date(v): return v.strftime('%Y-%m-%d') if v else 'اعلام نشده'
+PERSIAN_MONTHS = {
+    'فروردین': 1, 'اردیبهشت': 2, 'خرداد': 3, 'تیر': 4,
+    'مرداد': 5, 'شهریور': 6, 'مهر': 7, 'آبان': 8,
+    'آذر': 9, 'دی': 10, 'بهمن': 11, 'اسفند': 12,
+}
+PERSIAN_MONTH_NAMES = {v: k for k, v in PERSIAN_MONTHS.items()}
+
+def normalize_digits(value):
+    return value.translate(str.maketrans('۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', '01234567890123456789'))
+
+def parse_exam_date(value):
+    """Accept Jalali dates such as ۲۸ دی ماه, ۲۸/۱۰, ۱۴۰۵/۱۰/۲۸."""
+    value = normalize_digits(value.strip()).replace('ي', 'ی').replace('ك', 'ک')
+    if value == '-':
+        return None
+
+    # Day + Persian month name; the cohort's exam year is 1405.
+    named = re.fullmatch(r'(\d{1,2})\s+([آ-ی]+)(?:\s+ماه)?', value)
+    if named:
+        day = int(named.group(1))
+        month_name = named.group(2)
+        month = PERSIAN_MONTHS.get(month_name)
+        if month is None:
+            raise ValueError('نام ماه معتبر نیست')
+        return jdatetime.date(1405, month, day).togregorian()
+
+    # Numeric Jalali date: year/month/day or day/month (year defaults to 1405).
+    parts = re.fullmatch(r'(\d{1,4})[/-](\d{1,2})(?:[/-](\d{1,2}))?', value)
+    if parts:
+        a, b, c = parts.groups()
+        if c is None:
+            return jdatetime.date(1405, int(b), int(a)).togregorian()
+        return jdatetime.date(int(a), int(b), int(c)).togregorian()
+
+    # Preserve compatibility with previously entered Gregorian ISO dates.
+    return date.fromisoformat(value)
+
+def fmt_date(value):
+    if not value:
+        return 'اعلام نشده'
+    jalali = jdatetime.date.fromgregorian(date=value)
+    return f'{jalali.day} {PERSIAN_MONTH_NAMES[jalali.month]} {jalali.year}' 
 def fmt_time(v): return v.strftime('%H:%M') if v else None
 def clear(ctx): ctx.user_data.pop(STATE,None); ctx.user_data.pop(DATA,None)
 def setstate(ctx,state,**data): ctx.user_data[STATE]=state; ctx.user_data[DATA]=data
@@ -141,11 +184,11 @@ async def admin_message_handler(u,c):
       except: await m.reply_text('لطفاً شناسه عددی درس رو بفرست.'); return
       if not any(x['id']==cid for x in await repo.get_courses(pool)): await m.reply_text('این شناسه درس وجود نداره.'); return
       data['course_id']=cid
-      if state=='exam_course': c.user_data[STATE]='exam_date'; await m.reply_text('تاریخ امتحان را به شکل YYYY-MM-DD بفرست؛ اگر نامشخص است - بفرست.')
+      if state=='exam_course': c.user_data[STATE]='exam_date'; await m.reply_text('تاریخ امتحان را فارسی بفرست؛ مثلاً ۲۸ دی ماه یا ۲۸/۱۰ (سال به‌صورت خودکار ۱۴۰۵ در نظر گرفته می‌شود). اگر نامشخص است - بفرست.')
       else: data['kind']='notes' if data['action']=='notes' else 'summary'; c.user_data[STATE]='resource_title'; await m.reply_text('عنوان فایل را بفرست.')
     elif state=='exam_date':
-      try: data['exam_date']=None if txt=='-' else date.fromisoformat(txt)
-      except: await m.reply_text('تاریخ معتبر نیست؛ نمونه 2027-01-20 یا -.'); return
+      try: data['exam_date']=parse_exam_date(txt)
+      except (ValueError, TypeError): await m.reply_text('تاریخ معتبر نیست؛ نمونه: ۲۸ دی ماه، ۲۸/۱۰ یا ۱۴۰۵/۱۰/۲۸.'); return
       c.user_data[STATE]='exam_time'; await m.reply_text('ساعت HH:MM یا - را بفرست.')
     elif state=='exam_time':
       try: data['exam_time']=None if txt=='-' else time.fromisoformat(txt)
