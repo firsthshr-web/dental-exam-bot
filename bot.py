@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from datetime import date, time
@@ -10,6 +11,9 @@ from keyboards import main_menu,courses_keyboard,course_content_keyboard,back_ke
 import repository as repo
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(name)s: %(message)s')
 log=logging.getLogger(__name__); STATE='admin_state'; DATA='admin_data'
+# Telegram delivers an album as several updates sharing one media_group_id.
+_RESOURCE_ALBUMS = {}
+_RESOURCE_ALBUM_TASKS = {}
 def is_admin(uid): return uid in ADMIN_IDS
 PERSIAN_MONTHS = {
     'فروردین': 1, 'اردیبهشت': 2, 'خرداد': 3, 'تیر': 4,
@@ -226,6 +230,32 @@ async def admin_message_handler(u,c):
       data['title']=txt; c.user_data[STATE]='resource_file'; await m.reply_text('حالا فایل PDF را به‌صورت Document بفرست.')
     elif state=='resource_file':
       if not m.document: await m.reply_text('لطفاً فایل را به‌صورت Document بفرست.'); return
+      if m.media_group_id:
+        # Keep the upload state active until all messages in the album arrive.
+        key=(m.chat_id,u.effective_user.id,str(m.media_group_id))
+        _RESOURCE_ALBUMS.setdefault(key,[]).append((m.document.file_id,m.document.file_unique_id))
+        previous=_RESOURCE_ALBUM_TASKS.get(key)
+        if previous and not previous.done(): previous.cancel()
+        async def save_album(album_key, saved_data, admin_id, chat_id, message):
+          try:
+            # Debounce incoming album updates; Telegram sends each item separately.
+            await asyncio.sleep(1.8)
+            files=_RESOURCE_ALBUMS.pop(album_key,[])
+            _RESOURCE_ALBUM_TASKS.pop(album_key,None)
+            if not files: return
+            for file_id, unique_id in files:
+              await repo.add_resource(pool,saved_data['course_id'],saved_data['kind'],saved_data['title'],file_id,unique_id,admin_id,saved_data.get('professor_id'))
+            # Clear only if the admin is still in the same upload step.
+            if c.user_data.get(STATE)=='resource_file':
+              clear(c)
+            await c.bot.send_message(chat_id=chat_id,text=f'✅ {len(files)} فایل با عنوان «{saved_data["title"]}» ثبت شد.',reply_markup=admin_menu())
+          except asyncio.CancelledError:
+            raise
+          except Exception:
+            log.exception('Failed to save resource album')
+            await c.bot.send_message(chat_id=chat_id,text='ثبت گروهی فایل‌ها با خطا روبه‌رو شد. لطفاً گزارش خطا را بررسی کنیم.')
+        _RESOURCE_ALBUM_TASKS[key]=asyncio.create_task(save_album(key,dict(data),u.effective_user.id,m.chat_id,m))
+        return
       x=m.document; await repo.add_resource(pool,data['course_id'],data['kind'],data['title'],x.file_id,x.file_unique_id,u.effective_user.id,data.get('professor_id')); await done('✅ فایل ثبت شد.')
     elif state=='resource_new_title':
       if not txt: await m.reply_text('عنوان خالیه.'); return
